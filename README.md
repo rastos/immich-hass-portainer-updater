@@ -1,108 +1,65 @@
 # Immich Update Tracker
 
-Home Assistant custom integration (HACS) that watches a self-hosted
-[Immich](https://immich.app) server for new releases and updates it through a
-webhook, typically a **Portainer stack webhook**, from a button, the
-`update.install` action, or an automation.
+A Home Assistant integration that watches a self-hosted [Immich](https://immich.app)
+server for new releases and installs them through a webhook, typically a
+**Portainer stack webhook**. You can install from a button, from Settings → Updates,
+or from an automation.
 
-## What it does
+Updated for current Home Assistant (tested against 2026.10 and running on 2026.11).
 
-- Every poll (default 60 min) it reads the running version from
-  `GET /api/server/version` and the newest release from Immich's own release
-  check, `GET /api/server/version-check` (`{checkedAt, releaseVersion}`).
-- If Immich's release check is missing or older than 48 h (the admin setting
-  *Server → New version check* is off), it falls back to the GitHub
-  `releases/latest` API (cached for 1 h).
-- **No history is needed.** Both values are read live on every poll, and Immich
-  stores its release check in its own database, so restarts of Home Assistant or
-  Immich lose nothing.
-- Pressing **Run Update** (or `update.install`) POSTs to the webhook, then polls
-  every 30 s until Immich comes back on a new version, and reports the result.
+## How it works
+
+- Every poll (default 60 min) it reads the running version
+  (`/api/server/version`) and Immich's own release check
+  (`/api/server/version-check`). Both are live values, so restarts lose nothing.
+- If Immich's release check is off or older than 48 h, it uses the GitHub
+  latest release instead.
+- Installing POSTs to the webhook, then polls every 30 s until Immich is back
+  on the new version and reports the result.
+- While Immich restarts, entities keep their last values instead of going
+  unavailable, so automations don't fire twice.
+- Only one update runs at a time. A failed attempt at a version isn't retried
+  for 1 h, so a broken redeploy can't loop.
 
 ## Entities
 
-| Entity | Notes |
+| Entity | |
 |---|---|
-| `update.immich` | Shows up in **Settings → Updates**, with release notes and an Install button. Shows *in progress* while an update runs. |
-| `binary_sensor.immich_update_available` | `on` / `off`, or `unknown` when no latest version could be determined. Attributes: versions, `source`, `release_checked_at`, `immich_reachable`, `update_in_progress`, `last_update_result`. |
+| `update.immich` | Appears in **Settings → Updates**, with release notes, an Install button and progress. |
+| `binary_sensor.immich_update_available` | `on`, `off`, or `unknown`. Attributes include both versions, `source`, `immich_reachable` and `last_update_result`. |
 | `sensor.immich_current_version` | Running version. |
-| `sensor.immich_latest_version` | Newest release. Attribute `source`: `immich_api`, `github`, `immich_api_stale` or `unknown`. |
-| `button.immich_run_update` | Calls the webhook and follows the update. |
+| `sensor.immich_latest_version` | Newest release. |
+| `button.immich_run_update` | Same as Install. |
 
-The entity IDs depend on the configured name (default `Immich`).
-
-### Reliability behavior
-
-- **Restarts don't flap the entities.** While Immich is unreachable (for
-  example during the update itself) the last known values are kept for up to
-  2 h and the entities stay available with `immich_reachable: false`. After that
-  they become unavailable.
-- **One update at a time.** A second press while an update runs is rejected.
-- **No redeploy loops.** If an attempt at version X ends without the version
-  changing (`no_change`, `failed`, `timeout`), another attempt at X is refused
-  for 1 h. Reloading the integration clears this guard.
-- **Slow webhooks are fine.** Portainer only answers the stack webhook after the
-  redeploy (including the image pull) is done. The button waits up to 15 s for
-  an immediate error such as 404 or TLS, then follows the update in the
-  background for up to 30 min.
-- **A rejected API key starts a re-authentication flow** (Settings → Devices &
-  services → Reconfigure). Before 0.2 this left the integration broken.
-
-### Events
-
-| Event | Data |
-|---|---|
-| `immich_update_tracker_update_started` | `entry_id`, `from_version`, `target_version` |
-| `immich_update_tracker_update_finished` | `entry_id`, `result` (`success`, `redeployed`, `no_change`, `failed`, `timeout`), `from_version`, `target_version`, `to_version`, `message` |
-
-A failed run also creates a persistent notification.
+When an update finishes, the integration fires the event
+`immich_update_tracker_update_finished`. Its `result` is one of `success`,
+`redeployed`, `no_change`, `failed` or `timeout`, and it also carries
+`from_version`, `to_version` and `message`. A failed update also creates a
+notification.
 
 ## Setup
 
-### 1. Immich API key
+1. **Immich API key**: *Account Settings → API Keys*, with the
+   `server.versionCheck` permission (or all permissions).
+2. **Portainer webhook**: on the Immich stack, enable the stack webhook with
+   **re-pull image**. In `.env`, keep `IMMICH_VERSION=release`. A pinned
+   version redeploys the same release (result `no_change`). Any
+   unauthenticated webhook that redeploys Immich on POST works.
+3. **Install**: in Home Assistant, open **Marketplace**, add this repository as
+   a custom repository (type *Integration*), install **Immich Update Tracker**,
+   then restart.
+4. **Add the integration**: *Settings → Devices & services → Add integration →
+   Immich Update Tracker*. Enter the Immich URL, API key, webhook URL and
+   polling interval. Turn off *Verify SSL* only for a self-signed certificate,
+   such as Portainer on `:9443`.
 
-In Immich: *Account Settings → API Keys → New API Key*. Grant
-**`server.versionCheck`** (or all permissions). The integration checks this
-permission when you add it.
-
-### 2. Portainer stack webhook
-
-The update works by redeploying the Immich stack with freshly pulled images:
-
-1. In the Immich `.env`, set `IMMICH_VERSION=release` (the default from
-   Immich's `docker-compose.yml`). If it is pinned (for example `v2.3.1`), a
-   redeploy re-creates the same version and the run ends as `no_change`.
-2. In Portainer, open the Immich stack and enable **Create a stack webhook**
-   (git-based stacks: *GitOps updates → Webhook*). Make sure redeploying
-   **re-pulls the image** ("Re-pull image and redeploy").
-3. Copy the webhook URL (`https://<portainer>/api/stacks/webhooks/<uuid>`).
-
-Any webhook that needs no authentication and redeploys Immich on POST works too.
-
-> Immich releases sometimes include breaking changes that need manual edits to
-> `docker-compose.yml` or `.env`. Read the release notes (shown on
-> `update.immich`) before you let an automation install updates unattended.
-
-### 3. Install
-
-1. HACS → three-dot menu → *Custom repositories* → add this repository, category **Integration**.
-2. Install **Immich Update Tracker** and restart Home Assistant.
-3. *Settings → Devices & services → Add integration → Immich Update Tracker*.
-
-| Field | |
-|---|---|
-| Immich URL | e.g. `https://immich.example.com` (a trailing `/api` is stripped) |
-| Immich API key | see step 1 |
-| Update webhook URL | see step 2 |
-| Polling interval | minutes, 5–1440, default 60 |
-| Verify SSL | turn off for a self-signed webhook or Immich certificate, such as Portainer on `:9443` |
-
-All fields can be changed later under *Configure*.
+> Immich releases sometimes need manual changes to `docker-compose.yml` or
+> `.env`. Read the release notes before you install unattended.
 
 ## Automation examples
 
-Notify once when an update appears. `from: "off"` keeps it from firing again
-when Home Assistant restarts:
+Notify once when an update appears. `from: "off"` stops it firing again after
+a restart:
 
 ```yaml
 triggers:
@@ -113,11 +70,10 @@ triggers:
 actions:
   - action: notify.mobile_app_phone
     data:
-      message: >
-        Immich {{ state_attr('binary_sensor.immich_update_available', 'latest_version') }} is available
+      message: "Immich {{ state_attr('binary_sensor.immich_update_available', 'latest_version') }} is available"
 ```
 
-Install automatically at night and report the result:
+Install at night and report the result:
 
 ```yaml
 triggers:
@@ -140,31 +96,18 @@ triggers:
 actions:
   - action: notify.mobile_app_phone
     data:
-      message: "Immich update: {{ trigger.event.data.result }} ({{ trigger.event.data.from_version }} → {{ trigger.event.data.to_version }})"
+      message: "Immich update {{ trigger.event.data.result }}: {{ trigger.event.data.from_version }} → {{ trigger.event.data.to_version }}"
 ```
 
 ## Upgrading from 0.1.x
 
-Install the new version over the old one through HACS and restart. There is
-nothing to reconfigure:
+Update through Marketplace and restart. Nothing needs reconfiguring: the
+stored settings and entity IDs are kept, and `update.immich` is added.
 
-- the stored config entry (URL, API key, webhook, interval) is read unchanged,
-  with no migration;
-- the existing entities keep their IDs, so automations and dashboards keep
-  working;
-- `update.immich` is added, and *Verify SSL* defaults to on.
+## Credits
 
-Behavior changes: `binary_sensor.immich_update_available` is now `unknown`
-instead of `off` when the latest version cannot be determined. The button and
-binary sensor are no longer marked as config/diagnostic entities, so they
-appear on auto-generated dashboards.
+The first version was drafted with Perplexity (GPT-5.4). Version 0.2 was
+reviewed, rewritten and tested by **Claude** (Anthropic, Claude Opus 5.5 via
+Claude Code).
 
-## Development
-
-```bash
-pip install -r requirements_test.txt
-pytest
-```
-
-The tests use `pytest-homeassistant-custom-component` (Linux/macOS; CI runs
-them on every push).
+Tests: `pip install -r requirements_test.txt && pytest`
