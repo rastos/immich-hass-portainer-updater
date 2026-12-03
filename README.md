@@ -111,3 +111,7 @@ reviewed, rewritten and tested by **Claude** (Anthropic, Claude Opus 5.5 via
 Claude Code).
 
 Tests: `pip install -r requirements_test.txt && pytest`
+
+## License
+
+MIT, see [LICENSE](LICENSE).
