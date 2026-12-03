@@ -4,24 +4,38 @@
     "step": {
       "user": {
         "title": "Immich Update Tracker",
-        "description": "Configure Immich version polling and update webhook.",
+        "description": "Configure Immich version polling and the update webhook (for example a Portainer stack webhook).",
         "data": {
           "name": "Name",
           "immich_url": "Immich URL",
           "immich_api_key": "Immich API key",
           "update_webhook_url": "Update webhook URL",
-          "poll_interval_minutes": "Polling interval (minutes)"
+          "poll_interval_minutes": "Polling interval (minutes)",
+          "verify_ssl": "Verify SSL certificates (Immich and webhook)"
+        },
+        "data_description": {
+          "immich_api_key": "Needs the server.versionCheck permission (or all permissions).",
+          "verify_ssl": "Turn off for a webhook on a self-signed certificate, such as Portainer on port 9443."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate {name}",
+        "description": "Immich rejected the API key. Enter a key that has the server.versionCheck permission (or all permissions).",
+        "data": {
+          "immich_api_key": "Immich API key"
         }
       }
     },
     "error": {
       "invalid_url": "Invalid URL",
-      "auth": "Authentication failed",
+      "auth": "Immich rejected the API key",
+      "missing_permission": "The API key lacks the server.versionCheck permission",
       "cannot_connect": "Failed to connect to Immich",
       "unknown": "Unexpected error"
     },
     "abort": {
-      "already_configured": "This Immich URL is already configured"
+      "already_configured": "This Immich URL is already configured",
+      "reauth_successful": "Re-authentication was successful"
     }
   },
   "options": {
@@ -33,9 +47,21 @@
           "immich_url": "Immich URL",
           "immich_api_key": "Immich API key",
           "update_webhook_url": "Update webhook URL",
-          "poll_interval_minutes": "Polling interval (minutes)"
+          "poll_interval_minutes": "Polling interval (minutes)",
+          "verify_ssl": "Verify SSL certificates (Immich and webhook)"
+        },
+        "data_description": {
+          "immich_api_key": "Needs the server.versionCheck permission (or all permissions).",
+          "verify_ssl": "Turn off for a webhook on a self-signed certificate, such as Portainer on port 9443."
         }
       }
+    },
+    "error": {
+      "invalid_url": "Invalid URL",
+      "auth": "Immich rejected the API key",
+      "missing_permission": "The API key lacks the server.versionCheck permission",
+      "cannot_connect": "Failed to connect to Immich",
+      "unknown": "Unexpected error"
     }
   }
 }

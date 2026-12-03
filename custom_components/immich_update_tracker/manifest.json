@@ -1,12 +1,17 @@
 {
   "domain": "immich_update_tracker",
   "name": "Immich Update Tracker",
-  "version": "0.1.1",
-  "documentation": "https://github.com/youruser/immich-update-tracker",
-  "issue_tracker": "https://github.com/youruser/immich-update-tracker/issues",
+  "codeowners": [
+    "@rastos"
+  ],
   "config_flow": true,
+  "documentation": "https://github.com/rastos/immich-hass-portainer-updater",
   "integration_type": "service",
   "iot_class": "local_polling",
-  "loggers": ["custom_components.immich_update_tracker"],
-  "codeowners": ["@youruser"]
+  "issue_tracker": "https://github.com/rastos/immich-hass-portainer-updater/issues",
+  "loggers": [
+    "custom_components.immich_update_tracker"
+  ],
+  "requirements": [],
+  "version": "0.2.0"
 }
